@@ -37,6 +37,19 @@ h2{font-size:52px;font-weight:700;margin-top:8px}
 #nav{position:fixed;left:0;right:0;bottom:0;height:100%;display:flex;pointer-events:none}
 #help{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.75);z-index:9}
 #help div{background:#fff;color:#111;padding:28px 36px;border-radius:12px;font-size:18px;line-height:1.7}
+#fsbtn{position:fixed;top:14px;right:14px;z-index:20;background:rgba(10,44,50,.85);color:#fff;border:1px solid #E0AE4F;border-radius:10px;padding:10px 16px;font:600 16px "Segoe UI",Arial,sans-serif;cursor:pointer;transition:opacity .3s}
+#fsbtn:hover{background:#E0AE4F;color:#141414}
+body.fs #fsbtn{opacity:0;pointer-events:none}
+body.fs.showbtn #fsbtn{opacity:1;pointer-events:auto}
+body.fs.idle{cursor:none}
+#hotzone{position:fixed;top:0;right:0;width:260px;height:110px;z-index:19}
+#navbar{position:fixed;right:16px;bottom:16px;z-index:20;display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:14px;background:rgba(6,30,34,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.15);opacity:0;pointer-events:none;transition:opacity .3s;font-family:"Segoe UI",Arial,sans-serif}
+body.shownav #navbar{opacity:1;pointer-events:auto}
+#navzone{position:fixed;right:0;bottom:0;width:440px;height:120px;z-index:19}
+#navbar button{background:transparent;border:0;color:#fff;font:600 18px "Segoe UI",Arial,sans-serif;padding:8px 14px;border-radius:9px;cursor:pointer}
+#navbar button:hover{background:rgba(224,174,79,.9);color:#141414}
+#navbar span{color:#DCE3E5;font-size:15px;min-width:70px;text-align:center}
+#hud{display:none}
 </style>
 </head>
 <body>
@@ -172,8 +185,10 @@ h2{font-size:52px;font-weight:700;margin-top:8px}
 </section>
 
 </div>
+<div id="hotzone"></div><button id="fsbtn" type="button">⛶ Full screen</button>
 <div id="hud"></div>
-<div id="help"><div><b>Controls</b><br>Next: click, Space, → , ↓ , Page Down or Enter<br>Back: ← , ↑ , Page Up or Backspace<br>Full screen: F &nbsp;·&nbsp; First slide: Home &nbsp;·&nbsp; Hide this: H or Esc</div></div>
+<div id="navzone"></div><div id="navbar"><button id="nb-first" type="button" title="First slide">⏮</button><button id="nb-prevs" type="button" title="Previous slide">◀◀</button><button id="nb-prev" type="button" title="Back one click">◀</button><span id="nb-count">1 / 11</span><button id="nb-next" type="button" title="Next click">▶</button><button id="nb-nexts" type="button" title="Next slide">▶▶</button></div>
+<div id="help"><div><b>Controls</b><br>Next: click, Space, → , ↓ , Page Down or Enter<br>Back: ← , ↑ , Page Up or Backspace<br>Full screen: F or the button at the top right. Exit: Esc, F, or move the mouse to the top-right corner and press Exit &nbsp;·&nbsp; First slide: Home &nbsp;·&nbsp; Hide this: H or Esc</div></div>
 <script>
 (function(){
   var stage=document.getElementById('stage');
@@ -215,6 +230,7 @@ h2{font-size:52px;font-weight:700;margin-top:8px}
       }
     }
     hud.textContent=(cur+1)+' / '+slides.length;
+    var c=document.getElementById('nb-count'); if(c) c.textContent=(cur+1)+' / '+slides.length;
     try{location.replace('#'+(cur+1)+'.'+step)}catch(e){}
   }
   function maxStep(){return +slides[cur].getAttribute('data-steps')}
@@ -235,6 +251,31 @@ h2{font-size:52px;font-weight:700;margin-top:8px}
   addEventListener('contextmenu',function(e){e.preventDefault();prev();});
   var m=/^#(\d+)\.(\d+)$/.exec(location.hash);
   if(m){cur=Math.min(slides.length-1,Math.max(0,+m[1]-1));step=Math.min(+m[2],maxStep());}
+
+  var btn=document.getElementById('fsbtn'), zone=document.getElementById('hotzone');
+  function isFs(){return !!(document.fullscreenElement||document.webkitFullscreenElement)}
+  function upd(){document.body.classList.toggle('fs',isFs());btn.textContent=isFs()?'✕ Exit full screen':'⛶ Full screen';}
+  document.addEventListener('fullscreenchange',upd);document.addEventListener('webkitfullscreenchange',upd);
+  btn.addEventListener('click',function(e){e.stopPropagation();fs();});
+  zone.addEventListener('mouseenter',function(){document.body.classList.add('showbtn')});
+  zone.addEventListener('mouseleave',function(e){if(e.relatedTarget!==btn)document.body.classList.remove('showbtn')});
+  btn.addEventListener('mouseleave',function(e){if(e.relatedTarget!==zone)document.body.classList.remove('showbtn')});
+  zone.addEventListener('click',function(e){if(!isFs()){e.stopPropagation();}});
+  var idleT;addEventListener('mousemove',function(){document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(function(){if(isFs())document.body.classList.add('idle')},2500)});
+  upd();
+
+  var nb=document.getElementById('navbar');
+  nb.addEventListener('click',function(e){e.stopPropagation();});
+  var nz=document.getElementById('navzone'), navT;
+  function showNav(){clearTimeout(navT);document.body.classList.add('shownav');}
+  function hideNav(){clearTimeout(navT);navT=setTimeout(function(){document.body.classList.remove('shownav')},400);}
+  nz.addEventListener('mouseenter',showNav); nz.addEventListener('mouseleave',hideNav);
+  nb.addEventListener('mouseenter',showNav); nb.addEventListener('mouseleave',hideNav);
+  document.getElementById('nb-first').onclick=function(){cur=0;step=0;render();};
+  document.getElementById('nb-prev').onclick=function(){prev();};
+  document.getElementById('nb-next').onclick=function(){next();};
+  document.getElementById('nb-prevs').onclick=function(){if(step>0){step=0}else if(cur>0){cur--;step=0}render();};
+  document.getElementById('nb-nexts').onclick=function(){if(cur<slides.length-1){cur++;step=0;render();}};
   render();
 })();
 </script>
